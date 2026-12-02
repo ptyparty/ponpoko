@@ -127,7 +127,7 @@ export class Translator {
         const entry = { ...(live.agents.get(line.paneId) ?? { paneId: line.paneId, state: "working" }), tabId: line.tabId, ...(line.sessionId ? { sessionId: line.sessionId } : {}) };
         live.agents.set(line.paneId, entry);
         const agent = this.join(live, entry, out, true);
-        if (agent) this.prompted(agent, line.by, out);
+        if (agent) this.prompted(live, agent, line.by, out);
         return out.list;
       }
       case "agent.turn": {
@@ -135,7 +135,7 @@ export class Translator {
         const entry = { ...(live.agents.get(line.paneId) ?? { paneId: line.paneId, state: "done" }), tabId: line.tabId, ...(line.sessionId ? { sessionId: line.sessionId } : {}) };
         live.agents.set(line.paneId, entry);
         const agent = this.join(live, entry, out, false);
-        if (agent) this.turnEnded(agent, line.toast === "full", out);
+        if (agent) this.turnEnded(live, agent, line.toast === "full", out);
         return out.list;
       }
       case "agent.gone":
@@ -216,16 +216,13 @@ export class Translator {
     const agent = this.join(live, entry, out, entry.state === "working" || asks);
     if (!agent) return;
     const fallback = changed && !live.promptAware;
-    if (fallback && entry.state === "working" && before?.state !== "working") this.prompted(agent, "you", out);
-    if (fallback && (entry.state === "done" || entry.state === "failed" || entry.state === "idle") && before?.state === "working") this.turnEnded(agent, true, out);
-    const now = out.model.activities.get(agent.id)?.strand;
-    if (now && out.under(now, agent.strand)) live.workingOn.set(agent.id, now);
-    const remembered = live.workingOn.get(agent.id);
-    const on = remembered && out.model.strands.has(remembered) && out.under(remembered, agent.strand) ? remembered : agent.strand;
+    if (fallback && entry.state === "working" && before?.state !== "working") this.prompted(live, agent, "you", out);
+    if (fallback && (entry.state === "done" || entry.state === "failed" || entry.state === "idle") && before?.state === "working") this.turnEnded(live, agent, true, out);
+    const on = this.workingOn(live, agent, out);
     out.activity(agent.id, on, entry.state === "working" && !asks ? "working" : background !== undefined ? "background" : "idle", background);
     for (const job of running) this.awaitJob(live, job, out.claimed(jobPlayerId(live.server, job.id)) ?? agent.strand, agent.id, out);
     const asked = out.requestsFrom(agent.id, "asking");
-    if (asks && asked.length === 0) out.ask({ strand: agent.strand, to: { role: "owner", strand: agent.strand }, what: entry.asking ? asking : yourMoves.waiting!, kind: "asking", from: agent.id });
+    if (asks && asked.length === 0) out.ask({ strand: on, to: { role: "owner", strand: on }, what: entry.asking ? asking : yourMoves.waiting!, kind: "asking", from: agent.id });
     if (!asks && asked.length > 0) out.reply(asked, "done");
   }
 
@@ -253,17 +250,26 @@ export class Translator {
     return strand ? { id, strand } : undefined;
   }
 
-  private prompted(agent: { id: string; strand: string }, by: string, out: Facts): void {
+  private workingOn(live: Live, agent: { id: string; strand: string }, out: Facts): string {
+    const now = out.model.activities.get(agent.id)?.strand;
+    if (now && out.under(now, agent.strand)) live.workingOn.set(agent.id, now);
+    const remembered = live.workingOn.get(agent.id);
+    return remembered && out.model.strands.has(remembered) && out.under(remembered, agent.strand) ? remembered : agent.strand;
+  }
+
+  private prompted(live: Live, agent: { id: string; strand: string }, by: string, out: Facts): void {
     if (by === "task") return;
     out.reply(out.requestsFrom(agent.id, "reply"), "done");
-    const request = out.ask({ strand: agent.strand, to: { role: "agent", strand: agent.strand }, what: by === "sent" ? "a prompt from ponpoko" : "your prompt", kind: "prompt", ...(by === "you" ? { from: "you" } : {}) });
+    const on = this.workingOn(live, agent, out);
+    const request = out.ask({ strand: on, to: { role: "agent", strand: on }, what: by === "sent" ? "a prompt from ponpoko" : "your prompt", kind: "prompt", ...(by === "you" ? { from: "you" } : {}) });
     out.push({ type: "handed", player: agent.id, requests: [request] });
     out.handed(request, agent.id);
   }
 
-  private turnEnded(agent: { id: string; strand: string }, full: boolean, out: Facts): void {
+  private turnEnded(live: Live, agent: { id: string; strand: string }, full: boolean, out: Facts): void {
     out.reply(out.handedTo(agent.id), "done");
-    if (full && out.requestsFrom(agent.id, "reply").length === 0) out.ask({ strand: agent.strand, to: { role: "owner", strand: agent.strand }, what: readReply, kind: "reply", from: agent.id });
+    const on = this.workingOn(live, agent, out);
+    if (full && out.requestsFrom(agent.id, "reply").length === 0) out.ask({ strand: on, to: { role: "owner", strand: on }, what: readReply, kind: "reply", from: agent.id });
   }
 
   private awaitJob(live: Live, entry: KomuxJob, strand: string, agent: string, out: Facts): void {
