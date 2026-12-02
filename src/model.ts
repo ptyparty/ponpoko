@@ -264,6 +264,8 @@ function applyFact(model: Model, event: Recorded): void {
         if (said.as === "progress") request.progress = { ...(said.by ? { by: said.by } : {}), at: event.at };
         else if (said.as === "passed") {
           if (said.to) Object.assign(request, { to: said.to, at: event.at, progress: undefined, handedTo: undefined });
+        } else if (said.as === "moved") {
+          if (said.strand && model.strands.has(said.strand)) request.strand = said.strand;
         } else request.closed = { as: said.as, at: event.at, ...(said.what ? { what: said.what } : {}) };
         wake(model, [request.strand]);
       }
@@ -506,16 +508,18 @@ function whoseOfAddressee(addressee: Addressee): Whose {
 }
 
 export function itemsOn(model: Model, strand: string): Item[] {
+  const activities = activitiesOn(model, strand);
   const requests = openRequests(model, strand).map((request): Item => {
     const addressee = addresseeOf(model, request);
-    return { id: request.id, whose: whoseOfAddressee(addressee), since: request.at, why: request.what, addressee, ...(request.from ? { from: request.from } : {}), request };
+    const doing = activities.find((activity) => activity.player === addressee.id && activity.source === "agent")?.what;
+    return { id: request.id, whose: whoseOfAddressee(addressee), since: request.at, why: doing ? `${request.what} · ${doing}` : request.what, addressee, ...(request.from ? { from: request.from } : {}), request };
   });
   const moves = openMoves(model, strand).map((move): Item => {
     const player = model.players.get(move.player);
     return { id: move.id, whose: moveWhose(model, move), since: move.from, why: move.what, addressee: { id: move.player, kind: player?.kind ?? "machine", who: player?.who ?? move.player }, ...(move.with ? { from: move.with } : {}), move };
   });
   const asked = new Set([...requests, ...moves].map((item) => item.addressee.id));
-  const busy = activitiesOn(model, strand).filter((activity) => !asked.has(activity.player)).map((activity): Item => {
+  const busy = activities.filter((activity) => !asked.has(activity.player)).map((activity): Item => {
     const player = model.players.get(activity.player);
     return { id: `activity:${activity.player}`, whose: player?.kind === "agent" ? "agent" : "machine", since: activity.at, why: activity.what ?? activity.activity, addressee: { id: activity.player, kind: player?.kind ?? "machine", who: player?.who ?? activity.player }, ...(activity.for ? { from: activity.for } : {}), activity };
   });

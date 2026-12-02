@@ -9,12 +9,12 @@ const id = z.string().min(1);
 
 export const to = z.union([z.object({ person: id }), z.object({ group: id }), z.object({ service: id }), z.object({ role: z.string().min(1), strand: id })]);
 export type To = z.infer<typeof to>;
-export const replyKinds = ["done", "declined", "withdrawn", "progress", "passed"] as const;
+export const replyKinds = ["done", "declined", "withdrawn", "progress", "passed", "moved"] as const;
 export type ReplyKind = (typeof replyKinds)[number];
 export const activities = ["working", "background", "job", "idle"] as const;
 export type ActivityKind = (typeof activities)[number];
 const request = z.object({ request: id, strand: id, to, what: z.string(), kind: z.string().optional(), ref: z.string().optional(), from: id.optional() });
-const reply = z.object({ request: id, as: z.enum(replyKinds), to: to.optional(), what: z.string().optional(), by: id.optional() });
+const reply = z.object({ request: id, as: z.enum(replyKinds), to: to.optional(), strand: id.optional(), what: z.string().optional(), by: id.optional() });
 export type RequestSaid = z.infer<typeof request>;
 export type ReplySaid = z.infer<typeof reply>;
 

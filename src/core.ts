@@ -215,7 +215,7 @@ export class Ponpoko {
         id: request.id,
         strand: request.strand,
         player: addressee.kind === "you" ? you : addressee.id,
-        what: request.what,
+        what: item?.why ?? request.what,
         ...(request.kind ? { kind: request.kind } : {}),
         from: request.at,
         ...(request.closed ? { until: request.closed.at } : {}),
@@ -316,6 +316,8 @@ export class Ponpoko {
     }
     for (const move of this.openMovesBy(agent.id)) facts.push({ type: "move.closed", move: move.id });
     facts.push({ type: "player.activity", player: agent.id, strand: target, activity: "working", what: report.text });
+    const strayed = [...this.model.requests.values()].filter((request) => !request.closed && request.handedTo === agent.id && request.strand !== target);
+    if (strayed.length > 0) facts.push({ type: "said", requests: [], replies: strayed.map((request) => ({ request: request.id, as: "moved" as const, strand: target })) });
     if (report.page && ![...this.model.links.values()].some((link) => link.strand === target && link.adapter === "quoll" && link.ref === report.page)) facts.push({ type: "link.added", link: this.newId("l"), strand: target, adapter: "quoll", ref: report.page });
     if (report.link && ![...this.model.links.values()].some((link) => link.strand === target && link.adapter === report.link!.adapter && link.ref === report.link!.ref)) {
       facts.push({ type: "link.added", link: this.newId("l"), strand: target, adapter: report.link.adapter, ref: report.link.ref, ...(report.link.label ? { label: report.link.label } : {}) });

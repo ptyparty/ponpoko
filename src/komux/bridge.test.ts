@@ -199,13 +199,39 @@ describe("the komux bridge", () => {
     await hear({ type: "agent.prompt", paneId: 2, tabId: 1, sessionId: "c1", by: "you" });
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "working", sessionId: "c1" } });
     expect(line(core, "sc-1234")).toBe("sc-1234 -");
-    expect(line(core, "  importer")).toBe("  importer agent pane:s1:2: your prompt");
+    expect(line(core, "  importer")).toBe("  importer agent pane:s1:2: your prompt · fixing the importer");
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "working", sessionId: "c1", asking: true } });
     expect(line(core, "sc-1234")).toBe("sc-1234 -");
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "done", sessionId: "c1" } });
     await hear({ type: "agent.turn", paneId: 2, tabId: 1, sessionId: "c1", toast: "full" });
     expect(line(core, "sc-1234")).toBe("sc-1234 -");
     expect(line(core, "  importer")).toBe("  importer you you(pane:s1:2): read reply");
+  });
+
+  test("your prompt follows a Claude that says, while working on it, that it's on a strand under its own", async () => {
+    const { core, hear } = harness();
+    await hear({ ...snapshot, jobs: [] });
+    core.present({ adapter: "komux", scope: "main/s1", players: ["pane:s1:2"], spaces: [] });
+    await hear({ type: "agent.prompt", paneId: 2, tabId: 1, sessionId: "c1", by: "you" });
+    await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "working", sessionId: "c1" } });
+    const asked = strandNamed(core, "sc-1234").open[0]!.from;
+    core.status({ self: "komux:s1:2", strand: "importer", text: "fixing the importer" });
+    expect(line(core, "sc-1234")).toBe("sc-1234 -");
+    expect(line(core, "  importer")).toBe("  importer agent pane:s1:2: your prompt · fixing the importer");
+    expect(strandNamed(core, "sc-1234 › importer").open[0]!.from).toBe(asked);
+    await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "done", sessionId: "c1" } });
+    await hear({ type: "agent.turn", paneId: 2, tabId: 1, sessionId: "c1", toast: "brief" });
+    expect(line(core, "  importer")).toBe("  importer -");
+  });
+
+  test("your prompt is for the Claude you typed it to, even where another Claude is the strand's agent", async () => {
+    const { core, hear } = harness();
+    await hear({ ...snapshot, jobs: [] });
+    core.present({ adapter: "komux", scope: "main/s1", players: ["pane:s1:2"], spaces: [] });
+    core.status({ self: "komux:s1:2", strand: "importer", text: "fixing the importer" });
+    core.record("you", [{ type: "strand.role", strand: strandNamed(core, "sc-1234 › importer").id, role: "agent", by: "pane:s1:9" }]);
+    await hear({ type: "agent.prompt", paneId: 2, tabId: 1, sessionId: "c1", by: "you" });
+    expect(strandNamed(core, "sc-1234 › importer").open.map((item) => item.player)).toEqual(["pane:s1:2"]);
   });
 
   test("a second Claude in a tab can move from the strand made for it to the one it names", async () => {

@@ -261,7 +261,7 @@ export class Translator {
     if (by === "task") return;
     out.reply(out.requestsFrom(agent.id, "reply"), "done");
     const on = this.workingOn(live, agent, out);
-    const request = out.ask({ strand: on, to: { role: "agent", strand: on }, what: by === "sent" ? "a prompt from ponpoko" : "your prompt", kind: "prompt", ...(by === "you" ? { from: "you" } : {}) });
+    const request = out.ask({ strand: on, to: { person: agent.id }, what: by === "sent" ? "a prompt from ponpoko" : "your prompt", kind: "prompt", ...(by === "you" ? { from: "you" } : {}) });
     out.push({ type: "handed", player: agent.id, requests: [request] });
     out.handed(request, agent.id);
   }
