@@ -514,7 +514,8 @@ export function itemsOn(model: Model, strand: string): Item[] {
     const player = model.players.get(move.player);
     return { id: move.id, whose: moveWhose(model, move), since: move.from, why: move.what, addressee: { id: move.player, kind: player?.kind ?? "machine", who: player?.who ?? move.player }, ...(move.with ? { from: move.with } : {}), move };
   });
-  const busy = activitiesOn(model, strand).map((activity): Item => {
+  const asked = new Set([...requests, ...moves].map((item) => item.addressee.id));
+  const busy = activitiesOn(model, strand).filter((activity) => !asked.has(activity.player)).map((activity): Item => {
     const player = model.players.get(activity.player);
     return { id: `activity:${activity.player}`, whose: player?.kind === "agent" ? "agent" : "machine", since: activity.at, why: activity.what ?? activity.activity, addressee: { id: activity.player, kind: player?.kind ?? "machine", who: player?.who ?? activity.player }, ...(activity.for ? { from: activity.for } : {}), activity };
   });

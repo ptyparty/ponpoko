@@ -62,12 +62,12 @@ describe("the komux bridge", () => {
     expect([agent.live, agent.space, agent.place]).toEqual([true, "tab 1 widgets", { adapter: "komux", handle: "komux:s1:2", session: "main", server: "s1", tabId: 1, paneId: 2, dir: story, sessionId: "c1" }]);
   });
 
-  test("your prompt is a request to the agent, its turn end answers it, and a full toast asks you to read the reply until you prompt again", async () => {
+  test("your prompt is a request to the agent, listed once while it works on it, its turn end answers it, and a full toast asks you to read the reply until you prompt again", async () => {
     const { core, hear, tick } = harness();
     await hear({ ...snapshot, jobs: [] });
     tick(60_000);
     await hear({ type: "agent.prompt", paneId: 2, tabId: 1, sessionId: "c1", by: "you" });
-    expect(line(core, "sc-1234")).toBe("sc-1234 agent pane:s1:2: working; pane:s1:2: your prompt");
+    expect(line(core, "sc-1234")).toBe("sc-1234 agent pane:s1:2: your prompt");
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "done", sessionId: "c1" } });
     await hear({ type: "agent.turn", paneId: 2, tabId: 1, sessionId: "c1", toast: "full" });
     expect(line(core, "sc-1234")).toBe("sc-1234 you you(pane:s1:2): read reply");
@@ -76,7 +76,7 @@ describe("the komux bridge", () => {
     expect(line(core, "sc-1234")).toBe("sc-1234 you you(pane:s1:2): read reply");
     await hear({ type: "agent.prompt", paneId: 2, tabId: 1, sessionId: "c1", by: "you" });
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "working", sessionId: "c1" } });
-    expect(line(core, "sc-1234")).toBe("sc-1234 agent pane:s1:2: working; pane:s1:2: your prompt");
+    expect(line(core, "sc-1234")).toBe("sc-1234 agent pane:s1:2: your prompt");
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "done", sessionId: "c1" } });
     await hear({ type: "agent.turn", paneId: 2, tabId: 1, sessionId: "c1", toast: "brief" });
     expect(line(core, "sc-1234")).toBe("sc-1234 -");
@@ -108,11 +108,11 @@ describe("the komux bridge", () => {
     await hear({ ...older, jobs: [], agents: [{ paneId: 2, tabId: 1, state: "idle", sessionId: "c1" }] });
     expect(line(core, "sc-1234")).toBe("sc-1234 -");
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "working", sessionId: "c1" } });
-    expect(line(core, "sc-1234")).toBe("sc-1234 agent pane:s1:2: working; pane:s1:2: your prompt");
+    expect(line(core, "sc-1234")).toBe("sc-1234 agent pane:s1:2: your prompt");
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "done", sessionId: "c1" } });
     expect(line(core, "sc-1234")).toBe("sc-1234 you you(pane:s1:2): read reply");
     await hear({ type: "agent.state", agent: { paneId: 2, tabId: 1, state: "working", sessionId: "c1" } });
-    expect(line(core, "sc-1234")).toBe("sc-1234 agent pane:s1:2: working; pane:s1:2: your prompt");
+    expect(line(core, "sc-1234")).toBe("sc-1234 agent pane:s1:2: your prompt");
   });
 
   test("rule 2: a turn end with a full toast asks you to read it beside the review it doesn't answer", async () => {
