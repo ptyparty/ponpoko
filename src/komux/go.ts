@@ -36,7 +36,7 @@ export async function goInKomux(strand: StrandView, strands: StrandView[], env =
     if (!opened.ok) throw new Error(opened.error ?? "komux refused");
     return landed("opened", opened.result);
   }
-  const workspace = workspaceOf(strand, aboveOf(strands, strand));
+  const workspace = workspaceOf(strand, aboveOf(strands, strand), env);
   if (workspace) {
     const reopened = await send({ method: "workspace.open", params: { id: workspace } });
     if (reopened.ok) return landed("opened", reopened.result);
@@ -55,10 +55,11 @@ function landed(how: Landing["how"], result: unknown): Landing {
   return { how, ...(tabDir ? { tabDir } : {}) };
 }
 
-export function workspaceOf(strand: StrandView, above: StrandView[]): string | undefined {
+export function workspaceOf(strand: StrandView, above: StrandView[], env: Record<string, string | undefined> = process.env): string | undefined {
   for (const at of [strand, ...above]) {
     const workspace = tabOf(at)?.workspace;
     if (workspace) return workspace;
+    if (ownDir(at) || storyProject(at, env)) return undefined;
   }
   return undefined;
 }

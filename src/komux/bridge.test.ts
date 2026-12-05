@@ -889,4 +889,16 @@ describe("komux workspaces", () => {
     expect(described.find((entry) => entry.id === "w-1234")?.title).toBe("sc-1234 Widget CSV import");
     expect(described.find((entry) => entry.id === "w-side")?.title).toBeNull();
   });
+
+  test("a strand with a directory of its own doesn't borrow the workspace of the strand above it", async () => {
+    const { core, hear } = harness();
+    await hear({ type: "snapshot", tabs: [{ ...tab, name: "epic", labels: { strand: "sc-1234" }, workspace: "w-epic" }], agents: [], jobs: [] });
+    await hear({ type: "tab.closed", tabId: 4 });
+    const epic = strandNamed(core, "sc-1234").id;
+    const story = core.add(epic, "sc-5678");
+    core.record("you", [{ type: "link.added", link: "l-dir", strand: story, adapter: "dir", ref: "/w/stories/sc-5678" }]);
+    const sent: { method: string }[] = [];
+    await goInKomux(strandNamed(core, "sc-1234 › sc-5678"), core.snapshot().strands, env, async (request) => (sent.push(request as { method: string }), { ok: true }));
+    expect(sent.map((request) => request.method)).toEqual(["project.open"]);
+  });
 });
