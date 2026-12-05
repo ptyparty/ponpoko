@@ -8,6 +8,8 @@ const tab = z.object({
   labels: z.record(z.string(), z.string()).optional(),
   layout: z.string().optional(),
   args: z.record(z.string(), z.string()).optional(),
+  workspace: z.string().optional(),
+  title: z.string().optional(),
 });
 const background = z.object({ agents: z.number().int().min(0).catch(0), tasks: z.number().int().min(0).catch(0) });
 const mark = z.object({ n: z.number() }).passthrough().optional().catch(undefined);

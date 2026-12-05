@@ -439,7 +439,7 @@ class Facts {
   }
 
   private rememberTab(strand: string, tab: KomuxTab): void {
-    const ref = komuxTabRef({ dir: tab.dir, layout: tab.layout, args: tab.args });
+    const ref = komuxTabRef({ dir: tab.dir, layout: tab.layout, args: tab.args, workspace: tab.workspace });
     if (this.model.links.some((link) => link.strand === strand && link.adapter === "komux" && link.ref === ref)) return;
     const link = this.newId("l");
     this.push({ type: "link.added", link, strand, adapter: "komux", ref, label: tab.name });
@@ -522,16 +522,18 @@ export function tabStrand(tab: KomuxTab, model: Pick<Known, "strands" | "links">
   return best ? { id: best.strand!, name: model.strands.get(best.strand!)!.name } : undefined;
 }
 
-export type KomuxTabRef = { dir: string; layout?: string; args?: Record<string, string> };
+export type KomuxTabRef = { dir: string; layout?: string; args?: Record<string, string>; workspace?: string };
 
 export function komuxTabRef(tab: KomuxTabRef): string {
-  return JSON.stringify({ dir: tab.dir, ...(tab.layout ? { layout: tab.layout } : {}), ...(tab.args && Object.keys(tab.args).length > 0 ? { args: tab.args } : {}) });
+  return JSON.stringify({ dir: tab.dir, ...(tab.layout ? { layout: tab.layout } : {}), ...(tab.args && Object.keys(tab.args).length > 0 ? { args: tab.args } : {}), ...(tab.workspace ? { workspace: tab.workspace } : {}) });
 }
 
 export function readKomuxTabRef(ref: string): KomuxTabRef | undefined {
   try {
     const parsed = JSON.parse(ref) as Partial<KomuxTabRef>;
-    return typeof parsed.dir === "string" ? { dir: parsed.dir, ...(typeof parsed.layout === "string" ? { layout: parsed.layout } : {}), ...(parsed.args && typeof parsed.args === "object" ? { args: parsed.args } : {}) } : undefined;
+    return typeof parsed.dir === "string"
+      ? { dir: parsed.dir, ...(typeof parsed.layout === "string" ? { layout: parsed.layout } : {}), ...(parsed.args && typeof parsed.args === "object" ? { args: parsed.args } : {}), ...(typeof parsed.workspace === "string" ? { workspace: parsed.workspace } : {}) }
+      : undefined;
   } catch {
     return undefined;
   }

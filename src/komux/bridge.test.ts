@@ -856,3 +856,37 @@ describe("GitHub polling", () => {
     expect(polls).toBe(3);
   });
 });
+
+describe("komux workspaces", () => {
+  const env = { KOMUX_SOCKET: "/run/main.control.sock", KOMUX_SESSION: "main", KOMUX_SERVER_ID: "s1" };
+  const tab = { id: 4, number: 4, name: "sc-1234", dir: "/w/stories/sc-1234", layout: "ide", labels: { strand: "sc-1234" }, workspace: "w-1234" };
+
+  test("going to a strand whose workspace has closed reopens that workspace", async () => {
+    const { core, hear } = harness();
+    await hear({ type: "snapshot", tabs: [tab], agents: [], jobs: [] });
+    await hear({ type: "tab.closed", tabId: 4 });
+    const sent: unknown[] = [];
+    const landing = await goInKomux(strandNamed(core, "sc-1234"), core.snapshot().strands, env, async (request) => (sent.push(request), { ok: true, result: { tabId: 7 } }));
+    expect(landing.how).toBe("opened");
+    expect(sent).toEqual([{ method: "workspace.open", params: { id: "w-1234" } }]);
+  });
+
+  test("a komux that can't reopen the workspace falls back to opening the strand's directory", async () => {
+    const { core, hear } = harness();
+    await hear({ type: "snapshot", tabs: [tab], agents: [], jobs: [] });
+    await hear({ type: "tab.closed", tabId: 4 });
+    const sent: { method: string }[] = [];
+    await goInKomux(strandNamed(core, "sc-1234"), core.snapshot().strands, env, async (request) => (sent.push(request as { method: string }), { ok: (request as { method: string }).method !== "workspace.open" }));
+    expect(sent.map((request) => request.method)).toEqual(["workspace.open", "project.open"]);
+  });
+
+  test("titles a workspace after its strand's story title, and leaves an untitled strand's workspace alone", async () => {
+    const { core, bridge, hear } = harness();
+    const side = { ...tab, id: 5, name: "side work", dir: "/w/side", labels: { strand: "side work" }, workspace: "w-side" };
+    await hear({ type: "snapshot", tabs: [tab, side], agents: [], jobs: [] });
+    await Bun.sleep(0);
+    const described = bridge.descriptions(core.knowledge());
+    expect(described.find((entry) => entry.id === "w-1234")?.title).toBe("sc-1234 Widget CSV import");
+    expect(described.find((entry) => entry.id === "w-side")?.title).toBeNull();
+  });
+});

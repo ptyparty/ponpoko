@@ -32,6 +32,7 @@ const inboxSoonMs = 15_000;
 export class Bridge {
   readonly translator = new Translator();
   private readonly badgesSent = new Map<number, string>();
+  private readonly describedSent = new Map<string, string>();
   private behind = false;
   private cached: Knowledge | undefined;
   private last: Knowledge = { strands: [], closed: [], players: [], open: [], links: [], on: {}, resumed: {}, spoke: [] };
@@ -127,6 +128,7 @@ export class Bridge {
       this.askTitles(knowledge);
       this.importEpics(knowledge);
       await this.syncBadges(knowledge);
+      await this.describeWorkspaces(knowledge);
     } catch {
       this.behind = true;
     }
@@ -217,6 +219,30 @@ export class Bridge {
       if (standings.some((entry) => entry.whose === "you" && snoozed(entry.strand))) return { tabId: tab.id, text: "◷", color: "muted" };
       return { tabId: tab.id, text: null };
     });
+  }
+
+  descriptions(knowledge: Knowledge): { id: string; title: string | null; detail: string | null }[] {
+    const model = known(knowledge);
+    return this.translator.tabs().flatMap((tab) => {
+      if (!tab.workspace) return [];
+      const found = tabStrand(tab, model)?.id;
+      const strand = found ? model.strands.get(found) : undefined;
+      if (!strand) return [{ id: tab.workspace, title: null, detail: null }];
+      const whose = whoseNow(model, strand);
+      const detail = whose === "you" ? "your move" : whose === "waiting" ? "waiting on others" : whose === "agent" ? "an agent's move" : null;
+      return [{ id: tab.workspace, title: strand.title ? `${strand.name} ${strand.title}` : null, detail }];
+    });
+  }
+
+  private async describeWorkspaces(knowledge: Knowledge): Promise<void> {
+    for (const description of this.descriptions(knowledge)) {
+      const look = JSON.stringify([description.title, description.detail]);
+      const before = this.describedSent.get(description.id);
+      if (before === look || (before === undefined && description.title === null && description.detail === null)) continue;
+      this.describedSent.set(description.id, look);
+      const sent = await this.control({ method: "workspace.describe", params: description }).catch(() => ({ ok: false }));
+      if (!sent.ok) this.describedSent.delete(description.id);
+    }
   }
 
   private inTab(player: Knowledge["players"][number], tabId: number): boolean {
