@@ -165,3 +165,17 @@ describe("importing an epic from Shortcut", () => {
     expect(strandNamed(core, "sc-8 › sc-30").own.why).toBe("ready to start");
   });
 });
+
+describe("Shortcut's done state on refresh", () => {
+  test("a story still open in ponpoko is marked done when Shortcut says it's done, and the refresh says so", () => {
+    const { core } = harness();
+    const epic = core.add(undefined, "sc-9");
+    core.importEpic(epic, 9, [story(10, { stage: "started" }), story(11, { stage: "started" })]);
+    expect(core.importEpic(epic, 9, [story(10, { stage: "done", completed: true }), story(11, { stage: "started" })])).toBe("0 new stories, 0 new dependencies, 1 story done in Shortcut");
+    const closed = core.knowledge().closed.find((strand) => strand.name === "sc-10");
+    expect(closed?.done).toBeDefined();
+    expect(core.snapshot().strands.some((strand) => strand.name === "sc-11")).toBe(true);
+    expect(core.importEpic(epic, 9, [story(10, { stage: "done", completed: true })])).toBe("0 new stories, 0 new dependencies");
+  });
+});
+

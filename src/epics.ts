@@ -22,7 +22,9 @@ export function epicChanges(facts: Fact[]): string {
   const count = (type: Fact["type"]) => facts.filter((fact) => fact.type === type).length;
   const plural = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
   const held = facts.filter((fact) => fact.type === "strand.held" && fact.held).length;
-  const parts = [plural(count("strand.made"), "new story", "new stories"), plural(count("strand.blocked"), "new dependency", "new dependencies"), ...(count("strand.parented") > 0 ? [plural(count("strand.parented"), "story moved under the epic", "stories moved under the epic")] : []), ...(count("strand.forgotten") > 0 ? [`${plural(count("strand.forgotten"), "story", "stories")} not ready yet dropped`] : []), ...(held > 0 ? [`${plural(held, "story waits", "stories wait")} on stories not in ponpoko yet`] : [])];
+  const made = new Set(facts.flatMap((fact) => (fact.type === "strand.made" ? [fact.strand] : [])));
+  const closedNow = facts.filter((fact) => fact.type === "strand.done" && !made.has(fact.strand)).length;
+  const parts = [plural(count("strand.made"), "new story", "new stories"), plural(count("strand.blocked"), "new dependency", "new dependencies"), ...(count("strand.parented") > 0 ? [plural(count("strand.parented"), "story moved under the epic", "stories moved under the epic")] : []), ...(closedNow > 0 ? [`${plural(closedNow, "story", "stories")} done in Shortcut`] : []), ...(count("strand.forgotten") > 0 ? [`${plural(count("strand.forgotten"), "story", "stories")} not ready yet dropped`] : []), ...(held > 0 ? [`${plural(held, "story waits", "stories wait")} on stories not in ponpoko yet`] : [])];
   return parts.join(", ");
 }
 
@@ -43,6 +45,7 @@ export function epicFacts(knowledge: Knowledge, epicStrand: string, epic: number
       ids.set(story.id, existing.id);
       if (live.has(existing.id) && existing.parent === undefined && existing.id !== epicStrand) facts.push({ type: "strand.parented", strand: existing.id, parent: epicStrand });
       if (!existing.title && live.has(existing.id)) facts.push({ type: "strand.titled", strand: existing.id, kind: "story", title: story.name });
+      if (live.has(existing.id) && existing.id !== epicStrand && (story.completed || story.stage === "done")) facts.push({ type: "strand.done", strand: existing.id, why: "done in Shortcut" });
     } else if (!forgotten.has(`sc-${story.id}`) && story.stage !== "later") {
       const id = newId("s");
       ids.set(story.id, id);
