@@ -32,13 +32,13 @@ describe("the ponpoko MCP", () => {
     const { core, call } = await setup(async (request) => (opened.push(request), { ok: true }));
     const text = await call("split", { names: [{ name: "froggy 2", start: { prompt: "Read plan.md, then split out the froggy changes.", dir: "/w/stories/sc-7/froggy-2" } }, { name: "notes", title: "Just a list item" }] });
     expect(text).toBe("Made sc-7 › froggy 2; sc-7 › notes. Started a Claude for froggy 2 in its own workspace.");
-    expect(opened).toEqual([{ method: "project.open", params: { target: "/w/stories/sc-7/froggy-2", layout: "strand", args: { strand: "sc-7 › froggy 2", prompt: "Read plan.md, then split out the froggy changes." }, focus: false } }]);
+    expect(opened).toEqual([{ method: "claude.new", params: { target: "/w/stories/sc-7/froggy-2", prompt: "Read plan.md, then split out the froggy changes.", labels: { strand: "sc-7 › froggy 2" }, focus: false } }]);
     expect(core.snapshot().strands.map((strand) => strand.name)).toContain("froggy 2");
   });
 
   test("split still makes the strands when komux can't start a Claude, and says why", async () => {
-    const { call } = await setup(async () => ({ ok: false, error: "No layout named strand" }));
-    expect(await call("split", { names: [{ name: "part", start: { prompt: "go" } }] })).toBe("Made sc-7 › part. No Claude started for part: No layout named strand.");
+    const { call } = await setup(async () => ({ ok: false, error: "unknown method claude.new" }));
+    expect(await call("split", { names: [{ name: "part", start: { prompt: "go" } }] })).toBe("Made sc-7 › part. No Claude started for part: unknown method claude.new.");
   });
 
   test("agents link the strand to its pull request through status", async () => {

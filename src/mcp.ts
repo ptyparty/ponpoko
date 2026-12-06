@@ -41,7 +41,7 @@ function komuxFromEnv(env = process.env): Komux | undefined {
 
 type Start = { prompt: string; dir?: string };
 
-async function startClaudes(made: string[], names: (string | { name: string; start?: Start })[], caller: Caller, komux: Komux | undefined, layout: string): Promise<string[]> {
+async function startClaudes(made: string[], names: (string | { name: string; start?: Start })[], caller: Caller, komux: Komux | undefined): Promise<string[]> {
   const notes: string[] = [];
   for (const named of names) {
     if (typeof named === "string" || !named.start) continue;
@@ -51,13 +51,13 @@ async function startClaudes(made: string[], names: (string | { name: string; sta
       notes.push(`no Claude started for ${named.name}: this isn't running in komux`);
       continue;
     }
-    const opened = await komux({ method: "project.open", params: { target: named.start.dir ?? caller.dir, layout, args: { strand: path, prompt: named.start.prompt }, focus: false } }).catch((error: Error) => ({ ok: false, error: error.message }));
+    const opened = await komux({ method: "claude.new", params: { target: named.start.dir ?? caller.dir, prompt: named.start.prompt, labels: { strand: path }, focus: false } }).catch((error: Error) => ({ ok: false, error: error.message }));
     notes.push(opened.ok ? `started a Claude for ${named.name} in its own workspace` : `no Claude started for ${named.name}: ${opened.error ?? "komux refused"}`);
   }
   return notes;
 }
 
-export function createServer(caller: Caller = callerFromEnv(), send: Send = ask, snapshot: () => Promise<Snapshot> = state, komux: Komux | undefined = komuxFromEnv(), strandLayout = process.env.PONPOKO_STRAND_LAYOUT ?? "strand"): McpServer {
+export function createServer(caller: Caller = callerFromEnv(), send: Send = ask, snapshot: () => Promise<Snapshot> = state, komux: Komux | undefined = komuxFromEnv()): McpServer {
   const server = new McpServer({ name: "ponpoko", version: "0.1.0" }, { instructions });
 
   const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
@@ -164,7 +164,7 @@ export function createServer(caller: Caller = callerFromEnv(), send: Send = ask,
         async () => {
           const names = input.names.map((named) => (typeof named === "string" ? named : (({ start: _start, ...rest }) => rest)(named)));
           const made = ((await send({ method: "split", params: { ...caller, ...input, names } })) as { strands: string[] }).strands;
-          return { made, notes: await startClaudes(made, input.names, caller, komux, strandLayout) };
+          return { made, notes: await startClaudes(made, input.names, caller, komux) };
         },
         (result) => [`Made ${result.made.join("; ")}.`, ...result.notes.map((note) => `${note[0]!.toUpperCase()}${note.slice(1)}.`)].join(" "),
       ),
