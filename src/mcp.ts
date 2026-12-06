@@ -4,6 +4,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { ask, state } from "./client.ts";
 import { komuxSelf } from "./komux/self.ts";
+import { sendKomux } from "./komux/stream.ts";
 import { splitPath, underOf, type Snapshot, type StrandView } from "./core.ts";
 import { prName, prRef } from "./github.ts";
 import type { Recorded } from "./events.ts";
@@ -18,7 +19,7 @@ const instructions = `ponpoko tracks the user's work as strands, lines of work t
 - The user must do something komux can't see, such as a live test: call ask with kind "you".
 - A strand can't go on until another strand lands, such as a story blocked on another story: call ask with on, the other strand's path. When it no longer waits, call ask with on and over true.
 - A build you start as a komux job is for another strand than yours: run it as ponpoko for "<strand path>" -- <command>.
-- A strand is finished: call done. A list of work to share out: call split with names, each with a title.
+- A strand is finished: call done. A list of work to share out: call split with names, each with a title. To have other Claudes do the parts, give each a start with a prompt; each gets its own workspace the user can open and talk to.
 - You prepared a remax tour for the user to review: call split under your strand with a name for the review and tour set to the repository and the tour's name. It asks the user to review it, and going to the strand opens the tour.
 
 When the user asks what needs them or what to do next, call moves. To see everything open on a strand, call requests. Keep lines short, with no code, customer data or secrets.`;
@@ -31,8 +32,32 @@ export function callerFromEnv(env = process.env, cwd = process.cwd()): Caller {
 }
 
 type Send = (request: Request) => Promise<unknown>;
+export type Komux = (request: unknown) => Promise<{ ok: boolean; error?: string }>;
 
-export function createServer(caller: Caller = callerFromEnv(), send: Send = ask, snapshot: () => Promise<Snapshot> = state): McpServer {
+function komuxFromEnv(env = process.env): Komux | undefined {
+  const socket = env.KOMUX_SOCKET;
+  return socket ? (request) => sendKomux(socket, request) : undefined;
+}
+
+type Start = { prompt: string; dir?: string };
+
+async function startClaudes(made: string[], names: (string | { name: string; start?: Start })[], caller: Caller, komux: Komux | undefined, layout: string): Promise<string[]> {
+  const notes: string[] = [];
+  for (const named of names) {
+    if (typeof named === "string" || !named.start) continue;
+    const path = made.find((candidate) => candidate.split(" › ").at(-1) === named.name);
+    if (!path) continue;
+    if (!komux) {
+      notes.push(`no Claude started for ${named.name}: this isn't running in komux`);
+      continue;
+    }
+    const opened = await komux({ method: "project.open", params: { target: named.start.dir ?? caller.dir, layout, args: { strand: path, prompt: named.start.prompt }, focus: false } }).catch((error: Error) => ({ ok: false, error: error.message }));
+    notes.push(opened.ok ? `started a Claude for ${named.name} in its own workspace` : `no Claude started for ${named.name}: ${opened.error ?? "komux refused"}`);
+  }
+  return notes;
+}
+
+export function createServer(caller: Caller = callerFromEnv(), send: Send = ask, snapshot: () => Promise<Snapshot> = state, komux: Komux | undefined = komuxFromEnv(), strandLayout = process.env.PONPOKO_STRAND_LAYOUT ?? "strand"): McpServer {
   const server = new McpServer({ name: "ponpoko", version: "0.1.0" }, { instructions });
 
   const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
@@ -101,7 +126,7 @@ export function createServer(caller: Caller = callerFromEnv(), send: Send = ask,
     "split",
     {
       title: "Split a strand",
-      description: "Add strands under a strand, one per name, such as the items of a list in a notebook page. Give a name with a title to title its strand, and with a tour to make it the user's move to review a remax tour you prepared; going to the strand in ponpoko opens the tour.",
+      description: "Add strands under a strand, one per name, such as the items of a list in a notebook page. Give a name with a title to title its strand, and with a tour to make it the user's move to review a remax tour you prepared; going to the strand in ponpoko opens the tour. Give a name with start to have a fresh Claude work on it in its own komux workspace, which the user can open from the strand and talk to.",
       inputSchema: {
         names: z
           .array(
@@ -117,17 +142,32 @@ export function createServer(caller: Caller = callerFromEnv(), send: Send = ask,
                   })
                   .optional()
                   .describe("A remax tour waiting for the user's review"),
+                start: z
+                  .object({
+                    prompt: z.string().min(1).max(4000).describe("The new Claude's first message: what to do, and which notebook page to read first"),
+                    dir: z.string().min(1).max(400).optional().describe("Where it works; defaults to your directory. Give a worktree of its own when it changes code alongside other Claudes"),
+                  })
+                  .optional()
+                  .describe("Start a fresh Claude on this strand in its own workspace"),
               }),
             ]),
           )
           .min(1)
           .max(50)
-          .describe("The strands to make, each a name or { name, title, tour }"),
+          .describe("The strands to make, each a name or { name, title, tour, start }"),
         strand: strandParam,
       },
       annotations: write,
     },
-    async (input) => attempt(async () => (await send({ method: "split", params: { ...caller, ...input } })) as { strands: string[] }, (result) => `Made ${result.strands.join("; ")}.`),
+    async (input) =>
+      attempt(
+        async () => {
+          const names = input.names.map((named) => (typeof named === "string" ? named : (({ start: _start, ...rest }) => rest)(named)));
+          const made = ((await send({ method: "split", params: { ...caller, ...input, names } })) as { strands: string[] }).strands;
+          return { made, notes: await startClaudes(made, input.names, caller, komux, strandLayout) };
+        },
+        (result) => [`Made ${result.made.join("; ")}.`, ...result.notes.map((note) => `${note[0]!.toUpperCase()}${note.slice(1)}.`)].join(" "),
+      ),
   );
 
   server.registerTool(

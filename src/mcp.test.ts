@@ -6,7 +6,7 @@ import { createServer, parseSince, strandText } from "./mcp.ts";
 import { handle } from "./server.ts";
 import { harness } from "./test-harness.ts";
 
-async function setup() {
+async function setup(komux?: (request: unknown) => Promise<{ ok: boolean; error?: string }>) {
   const { core, hear } = harness();
   await hear({ type: "snapshot", tabs: [{ id: 1, number: 1, name: "widgets", dir: "/w/stories/sc-7", labels: { strand: "sc-7" } }], agents: [{ paneId: 2, tabId: 1, state: "working" }], jobs: [] });
   const send = async (request: Parameters<typeof handle>[1]) => {
@@ -14,7 +14,7 @@ async function setup() {
     if (!response.ok) throw new Error(response.error);
     return response.result;
   };
-  const server = createServer({ self: "komux:s1:2", dir: "/w/stories/sc-7" }, send, async () => core.snapshot());
+  const server = createServer({ self: "komux:s1:2", dir: "/w/stories/sc-7" }, send, async () => core.snapshot(), komux);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   const client = new Client({ name: "test", version: "0" });
@@ -27,6 +27,20 @@ async function setup() {
 }
 
 describe("the ponpoko MCP", () => {
+  test("split starts a fresh Claude in its own workspace for each part given a start, without taking the user there", async () => {
+    const opened: unknown[] = [];
+    const { core, call } = await setup(async (request) => (opened.push(request), { ok: true }));
+    const text = await call("split", { names: [{ name: "froggy 2", start: { prompt: "Read plan.md, then split out the froggy changes.", dir: "/w/stories/sc-7/froggy-2" } }, { name: "notes", title: "Just a list item" }] });
+    expect(text).toBe("Made sc-7 › froggy 2; sc-7 › notes. Started a Claude for froggy 2 in its own workspace.");
+    expect(opened).toEqual([{ method: "project.open", params: { target: "/w/stories/sc-7/froggy-2", layout: "strand", args: { strand: "sc-7 › froggy 2", prompt: "Read plan.md, then split out the froggy changes." }, focus: false } }]);
+    expect(core.snapshot().strands.map((strand) => strand.name)).toContain("froggy 2");
+  });
+
+  test("split still makes the strands when komux can't start a Claude, and says why", async () => {
+    const { call } = await setup(async () => ({ ok: false, error: "No layout named strand" }));
+    expect(await call("split", { names: [{ name: "part", start: { prompt: "go" } }] })).toBe("Made sc-7 › part. No Claude started for part: No layout named strand.");
+  });
+
   test("agents link the strand to its pull request through status", async () => {
     const { core, call } = await setup();
     expect(await call("status", { text: "opened the PR", pr: "https://github.com/acme/widgets/pull/821/files" })).toBe("Now on sc-7, watching widgets#821.");
