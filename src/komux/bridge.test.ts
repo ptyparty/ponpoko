@@ -805,17 +805,19 @@ describe("go in komux", () => {
     expect(sent).toEqual([{ method: "tab.focus", params: { tabId: 1 } }]);
   });
 
-  test("picking up falls back to a new pane when the tab's docked Claude is busy or missing", async () => {
+  test("picking up never starts a second Claude in a workspace that has one, and opens one where there's none", async () => {
     const { core, hear } = harness();
     await hear({ ...snapshot, jobs: [] });
     await hear({ type: "agent.gone", paneId: 2, tabId: 1 });
     const strand = strandNamed(core, "sc-1234");
     const sent: unknown[] = [];
-    const control = async (request: unknown) => {
+    const answering = (error: string) => async (request: unknown) => {
       sent.push(request);
-      return (request as { method: string }).method === "claude.start" ? { ok: false, error: "busy: Claude is already running in that tab" } : { ok: true };
+      return (request as { method: string }).method === "claude.start" ? { ok: false, error } : { ok: true };
     };
-    await pickUpInKomux(strand, "resume", { ...env, PONPOKO_CLAUDE: "komux claude --mode auto" }, control);
+    await expect(pickUpInKomux(strand, "fresh", env, answering("busy: Claude is already running in that tab"))).rejects.toThrow("already has a Claude");
+    expect(sent.map((request) => (request as { method: string }).method)).toEqual(["claude.start"]);
+    await pickUpInKomux(strand, "resume", { ...env, PONPOKO_CLAUDE: "komux claude --mode auto" }, answering("none: no Claude waiting in that tab"));
     expect(sent.at(-1)).toEqual({ method: "pane.open", params: { command: ["komux", "claude", "--mode", "auto", "--resume", "c1"], cwd: story, placement: "right", name: "claude" } });
     const old = async (request: unknown) => ((request as { method: string }).method === "claude.start" ? { ok: false, error: "Invalid input" } : { ok: true });
     await expect(pickUpInKomux(strand, "resume", env, old)).rejects.toThrow("it may need restarting");

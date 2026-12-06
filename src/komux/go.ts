@@ -292,6 +292,8 @@ export function brief(strand: StrandView): string {
   ].join("\n");
 }
 
+export const alreadyHasClaude = "that workspace already has a Claude, so ponpoko took you to it instead of starting another";
+
 export async function pickUpInKomux(strand: StrandView, how: "resume" | "fresh", env = process.env, control?: Control): Promise<void> {
   const socket = env.KOMUX_SOCKET;
   if (!socket) throw new Error("picking a strand up works from inside komux");
@@ -304,7 +306,8 @@ export async function pickUpInKomux(strand: StrandView, how: "resume" | "fresh",
   if (!dir) throw new Error("ponpoko doesn't know where this strand lives");
   const docked = await send({ method: "claude.start", params: { target: dir, ...layoutAt(tabOf(strand), dir), ...(resume ? { resume: resume.session } : { prompt: brief(strand) }) } });
   if (docked.ok) return;
-  if (!/^(busy|none):/.test(docked.error ?? "")) throw new Error(`komux refused: ${docked.error ?? "no reason"}; it may need restarting to start Claude for ponpoko`);
+  if (/^busy:/.test(docked.error ?? "")) throw new Error(alreadyHasClaude);
+  if (!/^none:/.test(docked.error ?? "")) throw new Error(`komux refused: ${docked.error ?? "no reason"}; it may need restarting to start Claude for ponpoko`);
   const command = [...claudeCommand(env), ...(resume ? ["--resume", resume.session] : ["--prompt", brief(strand)])];
   const pane = await send({ method: "pane.open", params: { command, cwd: dir, placement: "right", name: "claude" } });
   if (!pane.ok) throw new Error(`komux refused: ${pane.error ?? "no reason"}`);
